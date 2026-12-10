@@ -1,0 +1,168 @@
+.DEFAULT_GOAL := help
+
+## project ID
+PROJECT := invoices-manager
+
+##----------------------------------------------------------------------------
+##
+##  env files
+##
+##----------------------------------------------------------------------------
+
+## project env file
+ENV_FILE := .envrc
+export ENV_FILE
+APPLICATION = $(PROJECT)
+export APPLICATION
+
+## import .env files
+##
+## -- project level
+$(shell touch $(ENV_FILE))
+include $(ENV_FILE)
+
+##----------------------------------------------------------------------------
+##
+## 	Other identifiers
+##
+##----------------------------------------------------------------------------
+
+# python version
+PYTHON_VERSION := 3.15.0
+
+##----------------------------------------------------------------------------
+##
+## 	Makefile config
+##
+##----------------------------------------------------------------------------
+
+## IMPORTANT - stop on first subcommand error
+.SHELLFLAGS = -ec
+
+##
+## for commands that differ by OS or shell, for example:
+##
+##		ifeq ($(OS),Darwin)
+##			## do OSX thing
+##		else
+##			## do non-OSX thing
+##		endifset
+##
+OS := $(shell uname)
+SHELL := $(shell which bash || which ash)
+
+##
+## for recursive make calls within this file, use `${MAKE}` not `make`
+## -- see https://www.gnu.org/software/make/manual/make.html#MAKE-Variable
+##
+MAKE := ${MAKE} --no-print-directory
+
+##----------------------------------------------------------------------------
+##
+## 	ANSI text colors
+##
+##----------------------------------------------------------------------------
+
+TEXT_RESET := \033[0m
+export TEXT_RESET
+TEXT_YELLOW := \033[33m
+export TEXT_YELLOW
+TEXT_GREEN := \033[32m
+export TEXT_GREEN
+TEXT_PURPLE := \033[35m
+export TEXT_PURPLE
+TEXT_CYAN := \033[36m
+export TEXT_CYAN
+TEXT_BLUE := \033[34m
+export TEXT_BLUE
+TEXT_RED := \033[31m
+export TEXT_RED
+TEXT_BOLD := \033[01m
+export TEXT_BOLD
+
+##----------------------------------------------------------------------------
+##@ General targets
+##----------------------------------------------------------------------------
+
+##----------------------------------------------------------------------------
+##@ Local virtual environment & container builds
+##----------------------------------------------------------------------------
+
+
+.PHONY: install
+install:
+	@uv sync --all-groups
+
+.PHONY: clean
+clean: ##@ remove the virtual env
+	rm -fR ./.venv/ || true
+
+##----------------------------------------------------------------------------
+##@ Project chores
+##----------------------------------------------------------------------------
+
+###########
+# linting #
+###########
+ 
+.PHONY: lint
+lint: ##@ lint the codebase
+	@${MAKE} lint-ruff
+
+.PHONY: lint-fix
+lint-fix: ##@ attempt to fix all fixable linting issues
+	@${MAKE} lint-ruff-fix
+
+.PHONY: lint-ruff
+lint-ruff: ##@ lint python files 
+	@uv run ruff check --config pyproject.toml
+
+.PHONY: lint-ruff-fix
+lint-ruff-fix: ##@ fix linting issues in python files 
+	@uv run ruff check --fix
+
+.PHONY: lint-ruff-fix-unsafe
+lint-ruff-fix-unsafe: ##@ fix linting issues in python files that may not work (including fixing relative imports)
+	@uv run ruff check --fix --unsafe-fixes
+
+###########
+# testing #
+###########
+
+.PHONY: test
+test: ##@ run unit tests
+	@uv run --no-sync pytest
+
+##############
+# formatting #
+##############
+
+.PHONY: format
+format: ##@ check the codebase for any formatting violations
+	@${MAKE} format-ruff
+
+.PHONY: typecheck
+typecheck: ##@ run typecheck for python files
+	@${MAKE} typecheck-python
+
+.PHONY: format-fix
+format-fix: ##@ format the codebase
+	@${MAKE} format-ruff-fix
+
+.PHONY: fix
+# An alias for format-fix
+fix:
+	@${MAKE} format-fix
+
+.PHONY: format-ruff
+format-ruff: ##@ check the formatting of python files
+	@uv run ruff format --diff
+
+.PHONY: format-ruff-fix
+format-ruff-fix: ##@ format python files
+	@uv run ruff format
+
+.PHONY: typecheck-python
+typecheck-python: ##@ typecheck python files
+	@uv run ty check
+
