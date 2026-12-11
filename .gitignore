@@ -227,3 +227,7 @@ __marimo__/
 
 # data
 data/**
+
+# exported summaries (personal financial data)
+summary.csv
+summary.json

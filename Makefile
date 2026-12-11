@@ -84,14 +84,26 @@ export TEXT_BOLD
 ##@ General targets
 ##----------------------------------------------------------------------------
 
+.PHONY: help
+help: ##@ show this help
+	@grep -hE '^[a-zA-Z_-]+:.*##@' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*##@ "}; {printf "$(TEXT_CYAN)%-22s$(TEXT_RESET) %s\n", $$1, $$2}'
+
 ##----------------------------------------------------------------------------
 ##@ Local virtual environment & container builds
 ##----------------------------------------------------------------------------
 
 
 .PHONY: install
-install:
+install: ##@ install python dependencies (dev included)
 	@uv sync --all-groups
+
+.PHONY: check-ocr-deps
+check-ocr-deps: ##@ install Tesseract OCR with Polish language data (macOS / Homebrew)
+	@tesseract --list-langs | grep -qx pol && echo "tesseract: pol OK"
+
+.PHONY: setup
+setup: install ocr-deps ##@ install everything needed to run the app
 
 .PHONY: clean
 clean: ##@ remove the virtual env
@@ -165,4 +177,60 @@ format-ruff-fix: ##@ format python files
 .PHONY: typecheck-python
 typecheck-python: ##@ typecheck python files
 	@uv run ty check
+
+##----------------------------------------------------------------------------
+##@ Invoices
+##----------------------------------------------------------------------------
+
+CLI := uv run invoices-manager
+
+## extra arguments for verify, e.g. make verify VERIFY_ARGS="'Fv okap .pdf' --provider bedrock"
+VERIFY_ARGS ?= --needs-review
+
+.PHONY: ui
+ui: ##@ start the Streamlit web UI
+	@$(CLI) ui
+
+.PHONY: scan
+scan: ##@ list documents in the data dir with their status
+	@$(CLI) scan
+
+.PHONY: extract
+extract: ##@ extract metadata for new documents (text layer / OpenCV+Tesseract OCR)
+	@$(CLI) extract
+
+.PHONY: extract-force
+extract-force: ##@ re-extract every document (manual overrides are kept)
+	@$(CLI) extract --force
+
+.PHONY: dedup
+dedup: ##@ show duplicate documents
+	@$(CLI) dedup
+
+.PHONY: verify
+verify: ##@ verify with a VLM (default: documents needing review; see VERIFY_ARGS)
+	@$(CLI) verify $(VERIFY_ARGS)
+
+.PHONY: summary
+summary: ##@ print the cost summary (grand total + per buyer, net/VAT/gross per rate)
+	@$(CLI) summary
+
+.PHONY: summary-csv
+summary-csv: ##@ write the cost summary to summary.csv
+	@$(CLI) summary --format csv --output summary.csv
+
+.PHONY: summary-json
+summary-json: ##@ write the cost summary to summary.json
+	@$(CLI) summary --format json --output summary.json
+
+.PHONY: check
+check: ##@ format check, lint, typecheck and tests
+	@${MAKE} format
+	@${MAKE} lint
+	@${MAKE} typecheck
+	@${MAKE} test
+
+.PHONY: clean-cache
+clean-cache: ##@ delete extraction cache, VLM results AND manual overrides
+	rm -rf .cache/invoices
 
